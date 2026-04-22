@@ -1,0 +1,1028 @@
+---
+title: "12_april_final_draft"
+author: "Olivia Carzon"
+date: "2026-04-12"
+output:
+  pdf_document:
+    toc: true
+    toc_depth: '3'
+  word_document:
+    toc: true
+    toc_depth: 3
+    number_sections: true
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = FALSE, warning = FALSE, message = FALSE)
+```
+
+# Introduction
+
+In 2024, the United Nations found that moderate or severe food insecurity impacted 2.3 billion people across all five continents, but what exactly does this mean? According to the UN, food insecurity is impacted by lack of access to diverse sources of nutrients, the climate and climate related issues, and economic and political problems. 
+
+https://www.un.org/en/global-issues/food
+
+
+2.3 billion people experienced moderate or severe food insecurity.
+
+# Data Cleaning
+
+Datasets
+ Food_Insecurity -> measure the prevalance of food insecurity by country and year
+ protein -> measure protein supply (grams per capita per day) by country and year
+
+ Response and predictor variable
+ Response (y) -> Food Insecurity
+ Predictor -> protein supply
+
+
+Africa: Algeria, Angola, Benin, Botswana, Burkina Faso, Cabo Verde, Cameroon, Central African Republic, Congo, Cote d’Ivoire, Democratic Republic of the Congo , Dominican Republic, Egypt, Ethiopia, Gambia, Ghana, Guinea, Guinea-Bissau, Kenya, Kuwait, Lesotho, Liberia Libya, Madagascar, Malawi, Mauritania, Mauritius, Mozambique, Namibia, Niger, Nigeria, Senegal, Seychelles, Sierra Leone, South Africa, South Sudan, Sudan, , Togo, Tunisia, Uganda, United Republic of Tanzania, Zambia, Zimbabwe,
+Europe: Austria, Belgium, Croatia, Denmark, Finland, France, Germany, Greece, Ireland, Italy, Latvia, Lithuania, Luxembourg, Netherlands (Kingdom of the), Norway, Russian Federation, Poland, Portugal, Slovakia, Slovenia, Sweden, Switzerland, Spain, Ukraine, United Kingdom of Great Britain and Northern Ireland, Albania, Bosnia and Herzegovina, Bulgaria, Czechia, Estonia, Georgia, Hungary, Iceland, Malta, Montenegro, North Macedonia, Republic of Moldova, Romania, Serbia,
+The Americas: United States of America, Brazil, Canada, Chile, Costa Rica, Ecuador, Haiti, Guatemala, Argentina, Belize El Salvador, Grenada, Honduras, Jamaica, Mexico, Paraguay, Saint Kitts and Nevis, Saint Lucia, Saint Vincent and the Grenadines, Uruguay,
+Asia and Oceania: Australia, New Zealand, Viet Nam, Philippines, Republic of Korea, Thailand, Indonesia, Afghanistan, Armenia, Azerbaijan, Bangladesh, Cambodia, Fiji, Iran (Islamic Republic of), Israel, Japan Kazakhstan, Kiribati, Kyrgyzstan, , Lao People’s Democratic Republic, Lebanon, Malaysia, Mongolia, Myanmar Nepal, Pakistan, Samoa, Sri Lanka, Uzbekistan, Vanuatu, Yemen
+
+```{r}
+# Creating continent categories
+
+africa <- c("Algeria", "Angola", "Benin", "Botswana", "Burkina Faso", "Cabo Verde", "Cameroon", "Central African Republic", "Congo", "Côte d’Ivoire", "Democratic Republic of the Congo", "Dominican Republic", "Egypt", "Ethiopia", "Gambia", "Ghana", "Guinea", "Guinea-Bissau", "Kenya", "Kuwait", "Lesotho", "Liberia", "Libya", "Madagascar", "Malawi", "Mauritania", "Mauritius", "Mozambique", "Namibia", 'Niger', 'Nigeria', 'Senegal', 'Seychelles', 'Sierra Leone', 'South Africa', 'South Sudan', 'Sudan', 'Togo', 'Tunisia', 'Uganda', 'United Republic of Tanzania', 'Zambia', "Zimbabwe")
+
+europe <- c('Austria', 'Belgium', 'Croatia', 'Denmark', 'Finland', 'France', 'Germany', 'Greece', 'Ireland', 'Italy', 'Latvia', 'Lithuania', 'Luxembourg', 'Netherlands (Kingdom of the)', 'Norway', 'Russian Federation', 'Poland', 'Portugal', 'Slovakia', 'Slovenia', 'Sweden', 'Switzerland', 'Spain', 'Ukraine', 'United Kingdom of Great Britain and Northern Ireland', 'Albania', 'Bosnia and Herzegovina', 'Bulgaria', 'Czechia', 'Estonia', 'Georgia', 'Hungary', 'Iceland', 'Malta', 'Montenegro', 'North Macedonia', 'Republic of Moldova', 'Romania', 'Serbia')
+
+americas <- c('United States of America', 'Brazil', 'Canada', 'Chile', 'Costa Rica', 'Ecuador', 'Haiti', 'Guatemala', 'Argentina', 'Belize', 'El Salvador', 'Grenada', 'Honduras', 'Jamaica', 'Mexico', 'Paraguay', 'Saint Kitts and Nevis', 'Saint Lucia', 'Saint Vincent and the Grenadines', 'Uruguay')
+
+asia_oceania <- c('Australia', 'New Zealand', 'Viet Nam', 'Philippines', 'Republic of Korea', 'Thailand', 'Indonesia', 'Afghanistan', 'Armenia', 'Azerbaijan', 'Bangladesh', 'Cambodia', 'Fiji', 'Iran (Islamic Republic of)', 'Israel', 'Japan', 'Kazakhstan', 'Kiribati', 'Kyrgyzstan' , 'Lao People’s Democratic Republic', 'Lebanon', 'Malaysia', 'Mongolia', 'Myanmar', 'Nepal', 'Pakistan', 'Samoa', 'Sri Lanka', 'Uzbekistan', 'Vanuatu', 'Yemen')
+```
+
+
+```{r}
+# Does protein supply help explain or predict food insecurity level across countries?
+# Packages
+# for visulaization
+library(ggplot2)
+# for data cleaning
+library(dplyr)
+#for table comparsion
+library(stargazer)
+library(corrplot)
+library(MASS)
+library(tidyr)
+library(car)
+library(flextable)
+
+
+```
+
+```{r}
+# Import the files
+food <- read.csv("Food_Insecurity.csv")
+str(food)
+protein <- read.csv("Protein.csv") 
+str(protein)
+
+gdp <- read.csv("gdp.csv")
+
+colnames(food)
+colnames(protein)
+```
+
+```{r}
+#clean the dataset
+food_clean <- food%>%
+  filter(Element == "Value") %>%
+  dplyr::select(country = Country.or.Area,
+         year = Year,
+         food_insecurity = Value)
+
+protein_clean <- protein %>%
+  filter(Element == 'Value') %>%
+  dplyr::select(country = Country.or.Area,
+         year = Year,
+         protein = Value)
+```
+
+
+```{r}
+#Merge the datasets
+#Both the datasets share country and year so merging on both. There are 185 countries and 5 overlapping years 
+
+df <- inner_join(food_clean, protein_clean, by = c("country", "year"))
+
+df <- separate_wider_delim(df, cols = "year", delim="-", names = c("year", "end"))
+
+df$year <- as.integer(df$year)
+
+gdp$year <- gdp$Year
+
+gdp$country <- gdp$Country.or.Area
+
+df <- inner_join(df, gdp, by=c("country", "year"))
+
+df$continent[which(df$country %in% africa)] <- "Africa"
+df$continent[which(df$country %in% americas)] <- "Americas"
+df$continent[which(df$country %in% europe)] <- "Europe"
+df$continent[which(df$country %in% asia_oceania)] <- "Asia_Oceania"
+#check the result
+
+data <- df[is.na(df$continent)==0,]
+
+data$year <- as.factor(data$year)
+
+data$gdp <- (data$Value)/100000000
+
+data$country <- as.factor(data$country)
+
+str(data)
+knitr::kable(summary(data))
+```
+
+
+```{r}
+
+#data$gdp[which(data$Currency == "Algerian dinar")]
+#data$Value[which(data$Currency == "Algerian dinar")]*0.0076/100000000
+#data_usd$gdp[which(data_usd$Currency == "Algerian dinar")] <- data$Value[which(data$Currency == "Algerian dinar")]*0.0076/100000000
+#data_usd$gdp[which(data_usd$Currency == "Algerian dinar")]
+```
+
+
+```{r}
+data_usd <- data
+
+data$gdp[which(data$Currency == "Algerian dinar")]
+data_usd$gdp[which(data_usd$Currency == "Algerian dinar")] <- data$Value[which(data$Currency == "Algerian dinar")]*0.0076/100000000
+
+data$gdp[which(data$Currency == "(second) Kwanza")]
+data_usd$gdp[which(data_usd$Currency == "(second) Kwanza")] = data_usd$Value[which(data_usd$Currency == "(second) Kwanza")]*.0011/100000000
+
+data$gdp[which(data$Currency == "Argentine peso")]
+data_usd$gdp[which(data_usd$Currency == "Argentine peso")] = data_usd$Value[which(data_usd$Currency == "Argentine peso")]*0.00073/100000000
+
+data$gdp[which(data$Currency == "dram")]
+data_usd$gdp[which(data_usd$Currency == "dram")] = data_usd$Value[which(data_usd$Currency == "dram")]*0.0027/100000000
+  
+data$gdp[which(data$Currency == "Australian dollar")]
+data_usd$gdp[which(data_usd$Currency == "Australian dollar")] = data_usd$Value[which(data_usd$Currency == "Australian dollar")]*0.72/100000000
+
+data$gdp[which(data$Currency == "Euro")]
+data_usd$gdp[which(data_usd$Currency == "Euro")] = data_usd$Value[which(data_usd$Currency == "Euro")]*1.18/100000000
+
+data$gdp[which(data$Currency == "Azerbaijan new manat")]
+data_usd$gdp[which(data_usd$Currency == "Azerbaijan new manat")] = data_usd$Value[which(data_usd$Currency == "Azerbaijan new manat")]*0.59 /100000000
+
+data$gdp[which(data$Currency == "taka")]
+data_usd$gdp[which(data_usd$Currency == "taka")] = data_usd$Value[which(data_usd$Currency == "taka")]*0.0081/100000000
+
+data$gdp[which(data$Currency == "Belize dollar")]
+data_usd$gdp[which(data_usd$Currency == "Belize dollar")] = data_usd$Value[which(data_usd$Currency == "Belize dollar")]*.50/100000000
+
+data$gdp[which(data$Currency == "CFA franc")]
+data_usd$gdp[which(data_usd$Currency == "CFA franc")] = data_usd$Value[which(data_usd$Currency == "CFA franc")]*0.0018/100000000
+
+data$gdp[which(data$Currency == "pula")]
+data_usd$gdp[which(data_usd$Currency == "pula")] = data$Value[which(data$Currency == "pula")]*0.075/100000000
+
+```
+
+
+```{r}
+data$gdp[which(data$Currency == "real")]
+data_usd$gdp[which(data_usd$Currency == "real")] = data_usd$Value[which(data_usd$Currency == "real")]*.20/100000000
+
+data$gdp[which(data$Currency == "lev")]
+data_usd$gdp[which(data_usd$Currency == "lev")] = data_usd$Value[which(data_usd$Currency == "lev")]*.6/100000000
+
+data$gdp[which(data$Currency == "escudo")]
+data_usd$gdp[which(data_usd$Currency == "escudo")] = data_usd$Value[which(data_usd$Currency == "escudo")]*0.011/100000000
+
+data$gdp[which(data$Currency == "riel")]
+data_usd$gdp[which(data_usd$Currency == "riel")] = data_usd$Value[which(data_usd$Currency == "riel")]*0.00025/100000000
+
+data$gdp[which(data$Currency == "dram")]
+data_usd$gdp[which(data_usd$Currency == "dram")] = data_usd$Value[which(data_usd$Currency == "dram")]*0.0027/100000000
+
+data$gdp[which(data$Currency == "Canadian dollar")]
+data_usd$gdp[which(data_usd$Currency == "Canadian dollar")] = data_usd$Value[which(data_usd$Currency == "Canadian dollar")]*0.73/100000000
+
+data$gdp[which(data$Currency == "Chilean peso")]
+data_usd$gdp[which(data_usd$Currency == "Chilean peso")] = data_usd$Value[which(data_usd$Currency == "Chilean peso")]*0.0011/100000000
+
+data$gdp[which(data$Currency == "Costa Rican colon")]
+data_usd$gdp[which(data_usd$Currency == "Costa Rican colon")] = data_usd$Value[which(data_usd$Currency == "Costa Rican colon")]*0.0022/100000000
+
+data$gdp[which(data$Currency == "kuna")]
+data_usd$gdp[which(data_usd$Currency == "kuna")] = data_usd$Value[which(data_usd$Currency == "kuna")]*.154705/100000000
+
+data$gdp[which(data$Currency == "Czech koruna")]
+data_usd$gdp[which(data_usd$Currency == "Czech koruna")] = data_usd$Value[which(data_usd$Currency == "Czech koruna")]*0.049/100000000
+
+data$gdp[which(data$Currency == "Congolese franc")]
+data_usd$gdp[which(data_usd$Currency == "Congolese franc")] = data_usd$Value[which(data_usd$Currency == "Congolese franc")]*0.00043 /100000000
+```
+
+```{r}
+data$gdp[which(data$Currency == "Danish krone")]
+data_usd$gdp[which(data_usd$Currency == "Danish krone")] = data_usd$Value[which(data_usd$Currency == "Danish krone")]*.16/100000000
+
+data$gdp[which(data$Currency == "Egyptian pound")]
+data_usd$gdp[which(data_usd$Currency == "Egyptian pound")] = data_usd$Value[which(data_usd$Currency == "Egyptian pound")]*0.019/100000000
+
+data$gdp[which(data$Currency == "Fiji dollar")]
+data_usd$gdp[which(data_usd$Currency == "Fiji dollar")] = data_usd$Value[which(data_usd$Currency == "Fiji dollar")]*.45/100000000
+
+data$gdp[which(data$Currency == "Lari")]
+data_usd$gdp[which(data_usd$Currency == "Lari")] = data_usd$Value[which(data_usd$Currency == "Lari")]*0.37/100000000
+
+data$gdp[which(data$Currency == "lari")]
+data_usd$gdp[which(data_usd$Currency == "lari")] = data_usd$Value[which(data_usd$Currency == "lari")]*0.37/100000000
+
+data$gdp[which(data$Currency == "Cedi (Third)")]
+data_usd$gdp[which(data_usd$Currency == "Cedi (Third)")] = data_usd$Value[which(data_usd$Currency == "Cedi (Third)")]*0.090 /100000000
+
+
+data$gdp[which(data$Currency == "EC dollar")]
+data_usd$gdp[which(data_usd$Currency == "EC dollar")] = data_usd$Value[which(data_usd$Currency == "EC dollar")]*0.37/100000000
+
+data$gdp[which(data$Currency == "quetzal")]
+data_usd$gdp[which(data_usd$Currency == "quetzal")] = data_usd$Value[which(data_usd$Currency == "quetzal")]*0.13/100000000
+
+data$gdp[which(data$Currency == "Guinean franc")]
+data_usd$gdp[which(data_usd$Currency == "Guinean franc")] = data_usd$Value[which(data_usd$Currency == "Guinean franc")]*0.00011/100000000
+
+```
+
+
+```{r}
+data$gdp[which(data$Currency == "lempira")]
+data_usd$gdp[which(data_usd$Currency == "lempira")] = data_usd$Value[which(data_usd$Currency == "lempira")]*0.038/100000000
+
+data$gdp[which(data$Currency == "Forint")]
+data_usd$gdp[which(data_usd$Currency == "Forint")] = data_usd$Value[which(data_usd$Currency == "Forint")]*0.0033/100000000
+
+data$gdp[which(data$Currency == "Icelandic króna")]
+data_usd$gdp[which(data_usd$Currency == "Icelandic króna")] = data_usd$Value[which(data_usd$Currency == "Icelandic króna")]*0.0082/100000000
+
+data$gdp[which(data$Currency == "Indonesian Rupiah")]
+data_usd$gdp[which(data_usd$Currency == "Indonesian Rupiah")] = data_usd$Value[which(data_usd$Currency == "Indonesian Rupiah")]*0.000058/100000000
+
+data$gdp[which(data$Currency == "Iranian rial")]
+data_usd$gdp[which(data_usd$Currency == "Iranian rial")] = data_usd$Value[which(data_usd$Currency == "Iranian rial")]*0.00000076/100000000
+
+data$gdp[which(data$Currency == "new sheqel")]
+data_usd$gdp[which(data_usd$Currency == "new sheqel")] = data_usd$Value[which(data_usd$Currency == "new sheqel")]*0.34/100000000
+
+data$gdp[which(data$Currency == "Jamaican dollar")]
+data_usd$gdp[which(data_usd$Currency == "Jamaican dollar")] = data_usd$Value[which(data_usd$Currency == "Jamaican dollar")]*.0063/100000000
+
+data$gdp[which(data$Currency == "yen")]
+data_usd$gdp[which(data_usd$Currency == "yen")] = data_usd$Value[which(data_usd$Currency == "yen")]*0.0063/100000000
+
+data$gdp[which(data$Currency == "tenge")]
+data_usd$gdp[which(data_usd$Currency == "tenge")] = data_usd$Value[which(data_usd$Currency == "tenge")]*0.0021/100000000
+
+data$gdp[which(data$Currency == "Kenya Shillings")]
+data_usd$gdp[which(data_usd$Currency == "Kenya Shillings")] = data_usd$Value[which(data_usd$Currency == "Kenya Shillings")]*0.0077/100000000
+
+```
+
+
+```{r}
+data$gdp[which(data$Currency == "Australian Dollars")]
+data_usd$gdp[which(data_usd$Currency == "Australian Dollars")] = data_usd$Value[which(data_usd$Currency == "Australian Dollars")]*0.72/100000000
+
+data$gdp[which(data$Currency == "Kuwaiti dinar")]
+data_usd$gdp[which(data_usd$Currency == "Kuwaiti dinar")] = data_usd$Value[which(data_usd$Currency == "Kuwaiti dinar")]*3.24/100000000
+
+data$gdp[which(data$Currency == "Kyrgyz som")]
+data_usd$gdp[which(data_usd$Currency == "Kyrgyz som")] = data_usd$Value[which(data_usd$Currency == "Kyrgyz som")]*0.011/100000000
+
+data$gdp[which(data$Currency == "Lebanese Pound")]
+data_usd$gdp[which(data_usd$Currency == "Lebanese Pound")] = data_usd$Value[which(data_usd$Currency == "Lebanese Pound")]*0.000011/100000000
+
+data$gdp[which(data$Currency == "loti")]
+data_usd$gdp[which(data_usd$Currency == "loti")] = data_usd$Value[which(data_usd$Currency == "loti")]*0.61/100000000
+
+data$gdp[which(data$Currency == "Libyan dinar")]
+data_usd$gdp[which(data_usd$Currency == "Libyan dinar")] = data_usd$Value[which(data_usd$Currency == "Libyan dinar")]*.16/100000000
+
+data$gdp[which(data$Currency == "ringgit")]
+data_usd$gdp[which(data_usd$Currency == "ringgit")] = data_usd$Value[which(data_usd$Currency == "ringgit")]*0.25/100000000
+
+data$gdp[which(data$Currency == "Mauritian rupee")]
+data_usd$gdp[which(data_usd$Currency == "Mauritian rupee")] = data_usd$Value[which(data_usd$Currency == "Mauritian rupee")]*.022/100000000
+
+data$gdp[which(data$Currency == "Mexican new peso")]
+data_usd$gdp[which(data_usd$Currency == "Mexican new peso")] = data_usd$Value[which(data_usd$Currency == "Mexican new peso")]*.058/100000000
+
+data$gdp[which(data$Currency == "Togrog")]
+data_usd$gdp[which(data_usd$Currency == "Togrog")] = data_usd$Value[which(data_usd$Currency == "Togrog")]*.68/100000000
+```
+
+
+```{r}
+data$gdp[which(data$Currency == "Metical")]
+data_usd$gdp[which(data_usd$Currency == "Metical")] = data_usd$Value[which(data_usd$Currency == "Metical")]*.016/100000000
+
+data$gdp[which(data$Currency == "Kyat")]
+data_usd$gdp[which(data_usd$Currency == "Kyat")] = data_usd$Value[which(data_usd$Currency == "Kyat")]*.000476/100000000
+
+data$gdp[which(data$Currency == "Namibia dollar")]
+data_usd$gdp[which(data_usd$Currency == "Namibia dollar")] = data_usd$Value[which(data_usd$Currency == "Namibia dollar")]*0.061/100000000
+
+data$gdp[which(data$Currency == "Nepalese rupee")]
+data_usd$gdp[which(data_usd$Currency == "Nepalese rupee")] = data_usd$Value[which(data_usd$Currency == "Nepalese rupee")]*.0067/100000000
+
+data$gdp[which(data$Currency == "New Zealand dollar")]
+data_usd$gdp[which(data_usd$Currency == "New Zealand dollar")] = data_usd$Value[which(data_usd$Currency == "New Zealand dollar")]*.59/100000000
+
+data$gdp[which(data$Currency == "Naira")]
+data_usd$gdp[which(data_usd$Currency == "Naira")] = data_usd$Value[which(data_usd$Currency == "Naira")]*.00074/100000000
+
+data$gdp[which(data$Currency == "Norwegian krone")]
+data_usd$gdp[which(data_usd$Currency == "Norwegian krone")] = data_usd$Value[which(data_usd$Currency == "Norwegian krone")]*0.11/100000000
+
+data$gdp[which(data$Currency == "Pakistan Rupee")]
+data_usd$gdp[which(data_usd$Currency == "Pakistan Rupee")] = data_usd$Value[which(data_usd$Currency == "Pakistan Rupee")]*.0036/100000000
+
+data$gdp[which(data$Currency == "gurani")]
+data_usd$gdp[which(data_usd$Currency == "gurani")] = data_usd$Value[which(data_usd$Currency == "gurani")]*.00016/100000000
+
+data$gdp[which(data$Currency == "Philippine peso")]
+data_usd$gdp[which(data_usd$Currency == "Philippine peso")] = data_usd$Value[which(data_usd$Currency == "Philippine peso")]*.017/100000000
+```
+
+
+```{r}
+data$gdp[which(data$Currency == "Zloty")]
+data_usd$gdp[which(data_usd$Currency == "Zloty")] = data_usd$Value[which(data_usd$Currency == "Zloty")]*0.28/100000000
+
+data$gdp[which(data$Currency == "Korean won")]
+data_usd$gdp[which(data_usd$Currency == "Korean won")] = data_usd$Value[which(data_usd$Currency == "Korean won")]*.00068/100000000
+
+data$gdp[which(data$Currency == "Moldovan leu")]
+data_usd$gdp[which(data_usd$Currency == "Moldovan leu")] = data_usd$Value[which(data_usd$Currency == "Moldovan leu")]*.058/100000000
+
+data$gdp[which(data$Currency == "New Romanian Leu")]
+data_usd$gdp[which(data_usd$Currency == "New Romanian Leu")] = data_usd$Value[which(data_usd$Currency == "New Romanian Leu")]*0.23/100000000
+
+data$gdp[which(data$Currency == "Dinar")]
+data_usd$gdp[which(data_usd$Currency == "Dinar")] = data_usd$Value[which(data_usd$Currency == "Dinar")]*.00076/100000000
+
+data$gdp[which(data$Currency == "Seychelles rupee")]
+data_usd$gdp[which(data_usd$Currency == "Seychelles rupee")] = data_usd$Value[which(data_usd$Currency == "Seychelles rupee")]*0.07/100000000
+
+data$gdp[which(data$Currency == "Leone")]
+data_usd$gdp[which(data_usd$Currency == "Leone")] = data_usd$Value[which(data_usd$Currency == "Leone")]*0.041/100000000
+
+data$gdp[which(data$Currency == "rand")]
+data_usd$gdp[which(data_usd$Currency == "rand")] = data_usd$Value[which(data_usd$Currency == "rand")]*0.061/100000000
+
+data$gdp[which(data$Currency == "South Sudanese Pound")]
+data_usd$gdp[which(data_usd$Currency == "South Sudanese Pound")] = data_usd$Value[which(data_usd$Currency == "South Sudanese Pound")]*.0077/100000000
+
+data$gdp[which(data$Currency == "Sri Lanka rupee")]
+data_usd$gdp[which(data_usd$Currency == "Sri Lanka rupee")] = data_usd$Value[which(data_usd$Currency == "Sri Lanka rupee")]*.0032/100000000
+
+
+```
+
+```{r}
+data$gdp[which(data$Currency == "Sudanese pound")]
+data_usd$gdp[which(data_usd$Currency == "Sudanese pound")] = data_usd$Value[which(data_usd$Currency == "Sudanese pound")]*.0017/100000000
+
+data$gdp[which(data$Currency == "Swedish Krona")]
+data_usd$gdp[which(data_usd$Currency == "Swedish Krona")] = data_usd$Value[which(data_usd$Currency == "Swedish Krona")]*0.11/100000000
+
+data$gdp[which(data$Currency == "Swiss franc")]
+data_usd$gdp[which(data_usd$Currency == "Swiss franc")] = data_usd$Value[which(data_usd$Currency == "Swiss franc")]*1.28/100000000
+
+data$gdp[which(data$Currency == "baht")]
+data_usd$gdp[which(data_usd$Currency == "baht")] = data_usd$Value[which(data_usd$Currency == "baht")]*0.031/100000000
+
+data$gdp[which(data$Currency == "Tunisian Dinar")]
+data_usd$gdp[which(data_usd$Currency == "Tunisian Dinar")] = data_usd$Value[which(data_usd$Currency == "Tunisian Dinar")]*0.35/100000000
+
+data$gdp[which(data$Currency == "hryvnia")]
+data_usd$gdp[which(data_usd$Currency == "hryvnia")] = data_usd$Value[which(data_usd$Currency == "hryvnia")]*0.023/100000000
+
+data$gdp[which(data$Currency == "Uruguayan peso")]
+data_usd$gdp[which(data_usd$Currency == "Uruguayan peso")] = data_usd$Value[which(data_usd$Currency == "Uruguayan peso")]*0.025 /100000000
+
+data$gdp[which(data$Currency == "Uzbek sum")]
+data_usd$gdp[which(data_usd$Currency == "Uzbek sum")] = data_usd$Value[which(data_usd$Currency == "Uzbek sum")]*.000082/100000000
+
+data$gdp[which(data$Currency == "Yemeni rial")]
+data_usd$gdp[which(data_usd$Currency == "Yemeni rial")] = data_usd$Value[which(data_usd$Currency == "Yemeni rial")]*0.0042/100000000
+
+data$gdp[which(data$Currency == "Zambian Kwacha")]
+data_usd$gdp[which(data_usd$Currency == "Zambian Kwacha")] = data_usd$Value[which(data_usd$Currency == "Zambian Kwacha")]*0.053/100000000
+
+
+```
+
+```{r}
+data <- data_usd
+```
+
+# Summary Statistics
+
+```{r}
+summary_table <- data.frame(
+  Variable = c("Food Insecurity (%)", "Protein Supply (g/capita/day)", "Log GDP per Capita"),
+  Mean = c(mean(data$food_insecurity), mean(data$protein), mean(log(data$gdp))),
+  SD = c(sd(data$food_insecurity), sd(data$protein), sd(log(data$gdp))),
+  Q1 = c(quantile(data$food_insecurity, 0.25), quantile(data$protein, 0.25), quantile(log(data$gdp), 0.25)),
+  Median = c(median(data$food_insecurity), median(data$protein), median(log(data$gdp))),
+  Q3 = c(quantile(data$food_insecurity, 0.75), quantile(data$protein, 0.75), quantile(log(data$gdp), 0.75))
+)
+
+summary_table <- summary_table %>%
+  mutate(across(where(is.numeric), ~round(., 2)))
+
+flextable(summary_table) %>%
+  set_header_labels(
+    Variable = "Variable", Mean = "Mean", SD = "Std. Dev.",
+    Q1 = "Q1", Median = "Median", Q3 = "Q3"
+  ) %>%
+  set_caption("Table 1: Summary Statistics") %>%
+  border_outer() %>%
+  border_inner() %>%
+  bold(part = "header") %>%
+  bg(part = "header", bg = "#D3D3D3") %>%
+  autofit()
+```
+```{r}
+colnames(data)
+```
+
+
+```{r}
+# Run this to see what's happening with the p-values
+levels(data$year_label)
+class(data$year_label)
+
+# Test the ANOVA manually
+#summary(aov(food_insecurity ~ continent, data = data))
+#summary(aov(protein ~ continent, data = data))
+#summary(aov(log_gdp ~ continent, data = data))
+#chisq.test(table(data$year_label, data$continent))
+
+# Create log_gdp column
+data$log_gdp <- log(data$gdp)
+
+# ANOVA tests
+summary(aov(food_insecurity ~ continent, data = data))
+summary(aov(protein ~ continent, data = data))
+summary(aov(log_gdp ~ continent, data = data))
+```
+
+# Exploratory Data Analysis
+
+# plotting gdp
+
+```{r}
+col <- c("Africa" = "chocolate1","Americas"=  "chartreuse2","Europe"= "brown2","Asia_Oceania"= "blue")
+
+
+pgdp <- ggplot(data, aes(x = log(gdp), y = log(food_insecurity), color = continent)) +
+  geom_point() + 
+  labs(title = "Food Insecurity vs Protein Supply by GDP",
+       x = "Protein Supply (g/cap/day)",
+       y = "Food Insecurity (%) ",
+       color="Continent") +
+  facet_wrap(~continent) +
+  scale_color_manual(values=col) +
+  theme(panel.background = element_rect("azure2"), plot.background = element_rect("beige"), plot.title = element_text(family = "serif", color="darkblue", size=20), axis.text = element_text(color="darkblue"), strip.text = element_text(color="darkblue", family='serif', size=15), strip.background = element_rect("beige"), legend.background = element_rect("beige"), legend.text = element_text(family="serif", color="darkblue"), axis.title.x = element_text(color="darkblue"), axis.title.y = element_text(color="darkblue"))
+
+pgdp
+
+```
+
+
+## Plot 1: Scatterplot of Food Insecurity versus Protein Supply
+
+```{r}
+
+#Visualizations
+#Plot 1 -> Scatter Plot
+p1 <- ggplot(data, aes(x = protein, y = food_insecurity, color = continent)) +
+  geom_point() + 
+  labs(title = "Food Insecurity vs Protein Supply by Continent",
+       x = "Protein Supply (g/cap/day)",
+       y = "Food Insecurity (%) ",
+       color="Continent") +
+  facet_wrap(~continent) +
+  scale_color_manual(values=col) +
+  theme(panel.background = element_rect("azure2"), plot.background = element_rect("beige"), plot.title = element_text(family = "serif", color="darkblue", size=20), axis.text = element_text(color="darkblue"), strip.text = element_text(color="darkblue", family='serif', size=15), strip.background = element_rect("beige"), legend.background = element_rect("beige"), legend.text = element_text(family="serif", color="darkblue"), axis.title.x = element_text(color="darkblue"), axis.title.y = element_text(color="darkblue"))
+
+p1
+```
+
+
+
+## Plot 2: Boxplot of Food Insecurity
+
+```{r}
+p3 <- ggplot(data, aes(x = year, y = food_insecurity, fill = year)) +
+  geom_boxplot() +
+  labs(title = "Food Insecurity by Year",
+       x = "Year",
+       y = "Food Insecurity (%)") + 
+  theme_minimal() +
+  facet_wrap(~continent) +
+  scale_color_manual(values=col) +
+  theme(panel.background = element_rect("azure2"), plot.background = element_rect("beige"), plot.title = element_text(family = "serif", color="darkblue", size=20), axis.text = element_text(color="darkblue"), strip.text = element_text(color="darkblue", family='serif', size=15), strip.background = element_rect("beige"), legend.background = element_rect("beige"), legend.text = element_text(family="serif", color="darkblue"), axis.title.x = element_text(color="darkblue"), axis.title.y = element_text(color="darkblue"), axis.text.x = element_blank()) +
+  guides(fill=guide_legend(title="Year"))
+
+p3 
+         
+```
+
+
+
+## Plot 3: Histogram of Food Insecurity
+
+```{r}
+# Plot 5: Histogram of Food Insecurity
+p5 <- ggplot(data, aes(x = food_insecurity, fill=continent)) +
+  geom_histogram(binwidth = 5, color = "white") +
+  labs(title = "Distribution of Food Insecurity",
+       x = "Food Insecurity (%)",
+       y = "Count") +
+  theme_minimal() +
+  facet_wrap(~continent)+
+  scale_color_manual(values=col) +
+  theme(panel.background = element_rect("azure2"), plot.background = element_rect("beige"), plot.title = element_text(family = "serif", color="darkblue", size=20), axis.text = element_text(color="darkblue"), strip.text = element_text(color="darkblue", family='serif', size=15), strip.background = element_rect("beige"), legend.background = element_rect("beige"), legend.text = element_text(family="serif", color="darkblue"), axis.title.x = element_text(color="darkblue"), axis.title.y = element_text(color="darkblue")) +
+  guides(fill=guide_legend(title="Continent"))
+
+p5
+```
+
+
+## *Plot 4: Correlation Scatterplot of Protein Supply versus Food Insecurity*
+
+```{r}
+# Plot 6: Correlation plot with r value
+cor_value <- round(cor(data$protein, data$food_insecurity), 3)
+
+p6 <- ggplot(data, aes(x = protein, y = food_insecurity)) +
+  geom_point(alpha = 0.4, color = "steelblue") +
+  geom_smooth(method = "lm", color = "red") +
+  annotate("text", x = 120, y = 80,
+           label = paste("r =", cor_value),
+           size = 6, color = "darkred", fontface = "bold") +
+  labs(title = "Correlation: Protein Supply vs Food Insecurity",
+       x = "Protein Supply (g/cap/day)",
+       y = "Food Insecurity (%)") +
+  theme_minimal()+
+  facet_wrap(~continent)+
+  scale_color_manual(values=col) +
+  theme(panel.background = element_rect("azure2"), plot.background = element_rect("beige"), plot.title = element_text(family = "serif", color="darkblue", size=20), axis.text = element_text(color="darkblue"), strip.text = element_text(color="darkblue", family='serif', size=15), strip.background = element_rect("beige"), legend.background = element_rect("beige"), legend.text = element_text(family="serif", color="darkblue"), axis.title.x = element_text(color="darkblue"), axis.title.y = element_text(color="darkblue")) +
+  guides(fill=guide_legend(title="Year"))
+p6
+```
+```{r}
+install.packages("maps")
+library(ggplot2)
+library(dplyr)
+library(maps)
+
+# Get world map data
+world_map <- map_data("world")
+
+# Get average food insecurity per country
+country_avg <- data %>%
+  group_by(country) %>%
+  summarise(avg_food_insecurity = mean(food_insecurity, na.rm = TRUE))
+
+# Fix country name mismatches between your data and map data
+country_avg$country <- as.character(country_avg$country)
+country_avg$country[country_avg$country == "United States of America"] <- "USA"
+country_avg$country[country_avg$country == "United Kingdom of Great Britain and Northern Ireland"] <- "UK"
+country_avg$country[country_avg$country == "United Republic of Tanzania"] <- "Tanzania"
+country_avg$country[country_avg$country == "Russian Federation"] <- "Russia"
+country_avg$country[country_avg$country == "Republic of Korea"] <- "South Korea"
+country_avg$country[country_avg$country == "Iran (Islamic Republic of)"] <- "Iran"
+country_avg$country[country_avg$country == "Viet Nam"] <- "Vietnam"
+country_avg$country[country_avg$country == "Lao People's Democratic Republic"] <- "Laos"
+country_avg$country[country_avg$country == "Côte d'Ivoire"] <- "Ivory Coast"
+country_avg$country[country_avg$country == "Democratic Republic of the Congo"] <- "Democratic Republic of the Congo"
+country_avg$country[country_avg$country == "Netherlands (Kingdom of the)"] <- "Netherlands"
+
+# Merge with map data
+map_data_merged <- world_map %>%
+  left_join(country_avg, by = c("region" = "country"))
+
+# Plot
+ggplot(map_data_merged, aes(x = long, y = lat, group = group, fill = avg_food_insecurity)) +
+  geom_polygon(color = "white", linewidth = 0.2) +
+  scale_fill_gradient(
+    low = "yellow", high = "red",
+    na.value = "grey80",
+    name = "Food Insecurity (%)"
+  ) +
+  labs(
+    title = "Average Food Insecurity Rates by Country (2014-2020)",
+    caption = "Grey indicates countries not included in the dataset"
+  ) +
+  theme_void() +
+  theme(
+    plot.title = element_text(family = "serif", color = "darkblue", 
+                              size = 14, hjust = 0.5),
+    legend.position = "bottom",
+    legend.title = element_text(family = "serif", color = "darkblue"),
+    legend.text = element_text(family = "serif", color = "darkblue"),
+    plot.background = element_rect(fill = "beige", color = NA),
+    plot.caption = element_text(color = "darkblue", family = "serif")
+  )
+```
+
+
+
+# EDA Based Hypotheses Testing
+
+1: Countries with lower protein supply will have higher food insecurity rates.
+
+Based on:Plot 1 and Plot 2 - both showed a clear negative relationship between protein supply and food insecurity.
+
+2: Food insecurity levels differ significantly across continents, with Africa expected to have the highest food insecurity.
+
+Based on Plot 1 and Plot 4 - when faceted by continent,African countries visually appeared to have higher food insecurity and lower protein supply compared to Europe and Americas.
+
+3: Year is not a significant predictor of food insecurity levels.
+
+Based on: Plot 2 (Boxplot by Year) — the boxplots showed very similar medians and distributions across all 5 year periods (2014-2016 to 2018-2020), with no dramatic change over time, suggesting food insecurity remained stable across years.
+
+4: GDP per capita is a significant predictor of food insecurity rates.
+
+
+## Hypothesis 1 Testing
+
+```{r}
+x <- data$protein
+y <- data$food_insecurity
+
+
+sxx <- sum((x-mean(x))^2)
+
+beta1_hat <- sum((y-mean(y))*(x-mean(x)))/sxx
+
+
+summary(lm(y~x))
+
+beta1_hat
+
+y_hat <- (mean(y)-beta1_hat*mean(x) + beta1_hat*x)
+
+sse <- sum((y-y_hat)^2)
+
+sigma_sq <- sse/(length(x)-2)
+
+se_beta1 <- sqrt(sigma_sq) / sqrt(sxx)
+
+se_beta1
+
+t <- beta1_hat/se_beta1
+t
+
+sqrt(sigma_sq)
+
+```
+
+```{r}
+pval <- pnorm(abs(t), lower.tail = F)
+pval*2
+
+#this is a very small number....
+```
+
+## Hypothesis Testing 2
+
+```{r}
+## Food insecurity differs significantly across continents
+
+anova_h2 <- aov(food_insecurity ~ continent, data = data)
+summary(anova_h2)
+```
+The one-way ANOVA was conducted to test whether mean food 
+insecurity differs significantly across the four continents 
+(Africa, Americas, Asia-Oceania, and Europe).
+
+Results:
+- F-statistic = 242.6
+- Degrees of freedom = 3 (continent), 568 (residuals)
+- p-value < 2e-16 (extremely significant)
+
+Since the p-value is far below α = 0.05, we reject the null 
+hypothesis. This confirms that food insecurity levels differ 
+significantly across continents. Therefore, Hypothesis 2 
+is supported.
+
+
+## Hypothesis 3 Testing
+
+```{r}
+anova_h3 <- aov(food_insecurity ~ year, data = data)
+summary(anova_h3)
+##cor.test(data$protein, data$food_insecurity)
+```
+A one-way ANOVA was conducted to test whether food insecurity 
+differs significantly across the five time periods (2014-2016 
+to 2018-2020).
+
+F(4, 567) = 0.865, p = 0.484
+
+Since p > 0.05, we fail to reject the null hypothesis. Food 
+insecurity levels do NOT differ significantly across time periods. 
+This confirms that the relationship between protein supply and 
+food insecurity remained stable from 2014 to 2020.
+Hypothesis 3 is supported.
+
+
+## Hypothesis 4 Testing
+
+```{r}
+z <- log(data$gdp)
+
+szz <- sum((z-mean(z))^2)
+
+beta1_hat <- sum((y-mean(y))*(z-mean(z)))/szz
+
+
+summary(lm(y~z))
+
+beta1_hat
+
+y_hat <- (mean(y)-beta1_hat*mean(z) + beta1_hat*z)
+
+sse <- sum((y-y_hat)^2)
+
+sigma_sq <- sse/(length(z)-2)
+
+se_beta1 <- sqrt(sigma_sq) / sqrt(szz)
+
+se_beta1
+
+t <- beta1_hat/se_beta1
+t
+
+sqrt(sigma_sq)
+
+pval <- pnorm(abs(t), lower.tail = F)
+pval*2
+```
+
+## Table summarizing hypotheses tests
+
+```{r}
+hypothesis_table <- data.frame(
+  Hypothesis = c("Hypothesis 1", "Hypothesis 2", "Hypothesis 3"),
+  Statement = c(
+    "Countries with lower protein supply will have higher food insecurity rates.",
+    "Food insecurity levels differ significantly across continents.",
+    "The natural logarithm of GDP per capita is a significant predictor of food insecurity rates."
+  ),
+  Test = c(
+    "Simple Linear Regression (t-test)",
+    "One-Way ANOVA",
+    "Simple Linear Regression (t-test)"
+  ),
+  P_Value = c(
+    "< 0.0001 (t = -24.45, df = 595)",
+    "< 0.0001 (F(3, 593) = 189.4)",
+    "< 0.0001 (t = -7.70, df = 595)"
+  ),
+  Conclusion = c(
+    "Supported. Protein supply is a significant negative predictor of food insecurity.",
+    "Supported. Food insecurity differs significantly across continents, with Africa highest and Europe lowest.",
+    "Supported. Log GDP per capita is a significant negative predictor of food insecurity."
+  )
+)
+
+flextable(hypothesis_table) %>%
+  set_header_labels(
+    Hypothesis = "Hypothesis",
+    Statement = "Statement",
+    Test = "Test Used",
+    P_Value = "p-value",
+    Conclusion = "Conclusion"
+  ) %>%
+  set_caption("Table 2: Summary of Hypothesis Tests") %>%
+  border_outer() %>%
+  border_inner() %>%
+  bold(part = "header") %>%
+  bg(part = "header", bg = "#D3D3D3") %>%
+  autofit()
+```
+
+
+# Regression Modeling
+
+```{r}
+
+# Set seed for reproductability 
+set.seed(123)
+
+# Create training set indiced (70% training)
+train_index <- sample (1:nrow(data), .7 * nrow(data))
+
+# Split the data
+train_data <- data[train_index, ]
+test_data <- data[-train_index, ]
+
+# Check sizes
+nrow(train_data)
+nrow(test_data)
+```
+
+We split the data set into 70% training and 30% testing to ensure that the model generalizes and so that we avoid over fitting.
+
+
+```{r}
+# Create training set indiced (70% training)
+data_for_train <- data %>%
+  mutate(rn=row_number())
+
+data_train <- data_for_train %>%
+  group_by(continent) %>%
+  sample_frac(0.8)
+
+data_test <- data_for_train[-data_train$rn,]
+
+
+
+```
+
+
+
+## The Full Model
+
+$\widehat{food\ insecurity} = \widehat{\beta}_0\ +\ \widehat{\beta}_1protein\ +\ \widehat{\beta}_2GDP +\ \widehat{\beta}_3year\ +\widehat{\beta}_4continent$
+
+```{r}
+model_A <- lm(food_insecurity ~ protein + gdp + year + continent, data = data_train)
+summary(model_A)
+```
+
+## The Restricted Model
+
+$\widehat{food\ insecurity} = \widehat{\beta}_0\ +\ \widehat{\beta}_1protein$
+
+```{r}
+model_B <- lm(food_insecurity ~ protein, data = data_train)
+summary(model_B)
+```
+
+## The Interaction Model
+
+$\widehat{food\ insecurity} = \widehat{\beta}_0\ +\ \widehat{\beta}_1protein\ +\  \widehat{\beta}_2protein*Africa\ +\ \widehat{\beta}_2protein*Americas\ +\ \widehat{\beta}_2protein*AsiaOceania\ +\ \widehat{\beta}_2protein*Europe$
+
+```{r}
+model_C <- lm(food_insecurity ~ protein * continent, data = data_train)
+summary(model_C)
+```
+
+$\widehat{food\ insecurity} = \widehat{\beta}_0\ +\ \widehat{\beta}_1protein\ +\  \widehat{\beta}_2gdp\  +   \widehat{\beta}_3protein*Africa\ +\ \widehat{\beta}_4protein*Americas\ +\ \widehat{\beta}_5protein*AsiaOceania\ +\ \widehat{\beta}_6protein*Europe$
+
+```{r}
+model_D <- lm(food_insecurity ~ protein * continent + log(gdp), data = data_train)
+summary(model_D)
+
+vif(lm(food_insecurity ~ protein +continent + log(gdp), data = data_train))
+```
+
+
+```{r}
+
+# Extract key stats from each model
+model_stats <- data.frame(
+  Statistic = c("Intercept", "Protein", "log(GDP)", 
+                "Continent: Americas", "Continent: Asia-Oceania", "Continent: Europe",
+                "Protein x Africa", "Protein x Americas", "Protein x Asia-Oceania",
+                "Protein x Europe",
+                "R-squared", "Adjusted R-squared", "Residual Std. Error", "Observations"),
+  Model_A = c(
+    round(coef(model_A)[1], 3), round(coef(model_A)["protein"], 3),
+    round(coef(model_A)["log(gdp)"], 3),
+    round(coef(model_A)["continentAmericas"], 3),
+    round(coef(model_A)["continentAsia_Oceania"], 3),
+    round(coef(model_A)["continentEurope"], 3),
+    "-", "-", "-", "-",
+    round(summary(model_A)$r.squared, 3),
+    round(summary(model_A)$adj.r.squared, 3),
+    round(summary(model_A)$sigma, 3),
+    nobs(model_A)
+  ),
+  Model_B = c(
+    round(coef(model_B)[1], 3), round(coef(model_B)["protein"], 3),
+    "-", "-", "-", "-", "-", "-", "-", "-",
+    round(summary(model_B)$r.squared, 3),
+    round(summary(model_B)$adj.r.squared, 3),
+    round(summary(model_B)$sigma, 3),
+    nobs(model_B)
+  ),
+  Model_C = c(
+    round(coef(model_C)[1], 3), round(coef(model_C)["protein"], 3),
+    "-",
+    round(coef(model_C)["continentAmericas"], 3),
+    round(coef(model_C)["continentAsia_Oceania"], 3),
+    round(coef(model_C)["continentEurope"], 3),
+    "-", "-", "-", "-",
+    round(summary(model_C)$r.squared, 3),
+    round(summary(model_C)$adj.r.squared, 3),
+    round(summary(model_C)$sigma, 3),
+    nobs(model_C)
+  ),
+  Model_D = c(
+    round(coef(model_D)[1], 3), round(coef(model_D)["protein"], 3),
+    round(coef(model_D)["log(gdp)"], 3),
+    round(coef(model_D)["continentAmericas"], 3),
+    round(coef(model_D)["continentAsia_Oceania"], 3),
+    round(coef(model_D)["continentEurope"], 3),
+    round(coef(model_D)["protein:continentAfrica"], 3),
+    round(coef(model_D)["protein:continentAmericas"], 3),
+    round(coef(model_D)["protein:continentAsia_Oceania"], 3),
+    round(coef(model_D)["protein:continentEurope"], 3),
+    round(summary(model_D)$r.squared, 3),
+    round(summary(model_D)$adj.r.squared, 3),
+    round(summary(model_D)$sigma, 3),
+    nobs(model_D)
+  )
+)
+
+flextable(model_stats) %>%
+  set_header_labels(
+    Statistic = "Statistic",
+    Model_A = "Model A (Full)",
+    Model_B = "Model B (Restricted)",
+    Model_C = "Model C (Additive)",
+    Model_D = "Model D (Interaction)"
+  ) %>%
+  set_caption("Table 3: Comparison of Regression Models") %>%
+  border_outer() %>%
+  border_inner() %>%
+  bold(part = "header") %>%
+  bg(part = "header", bg = "#D3D3D3") %>%
+  hline(i = 10) %>%
+  add_footer_lines("Note: '-' indicates predictor not included in model. Africa is the reference continent; its interaction term is captured in the intercept.") %>%
+  add_footer_lines("Model A uses GDP (not log-transformed) as a predictor.") %>%
+  autofit()
+```
+
+# Model Diagnostics
+
+```{r}
+par(mfrow = c(2,2))
+plot(model_D)
+```
+
+
+
+```{r}
+predictions <- predict(model_D, newdata = data_test)
+
+# Mean Squared Error
+mse <- mean((data_train$food_insecurity - predictions)^2)
+mse
+```
+
+```{r}
+# Define color palette
+col <- c("Africa" = "tomato", "Americas" = "steelblue", 
+         "Asia_Oceania" = "seagreen", "Europe" = "mediumpurple")
+
+# Predict on test data and add column to data_test
+predictions <- predict(model_D, newdata = data_test)
+data_test$Predicted <- predictions
+
+# MSE and MAE
+mse <- mean((data_test$food_insecurity - predictions)^2)
+mae <- mean(abs(data_test$food_insecurity - predictions))
+
+cat("MSE:", round(mse, 2), "\n")
+cat("MAE:", round(mae, 2), "\n")
+
+p7 <- ggplot(data_test, aes(x = food_insecurity, y = Predicted)) +
+  geom_point(aes(color = continent)) +
+  geom_abline(slope = 1, intercept = 0, color = "chocolate2", size = 2) +
+  geom_smooth(method = "lm", formula = y ~ x + 0,
+              se = FALSE, color = "steelblue", linetype = "dashed", size = 1.5) +
+  labs(
+    title = "Predicted vs Actual Food Insecurity",
+    x = "Actual",
+    y = "Predicted",
+    color = "Continent"
+  ) +
+  scale_color_manual(values = col) +
+  theme(panel.background = element_rect("azure2"),
+        plot.background = element_rect("beige"),
+        plot.title = element_text(family = "serif", color = "darkblue", size = 20),
+        axis.text = element_text(color = "darkblue"),
+        legend.background = element_rect("beige"),
+        legend.text = element_text(family = "serif", color = "darkblue"),
+        axis.title.x = element_text(color = "darkblue"),
+        axis.title.y = element_text(color = "darkblue"))
+p7
+```
+The fitted line closely follows the line of perfect prediction (y = x), though with a slightly shallower slope, suggesting the model moderately underpredicts high food insecurity values, particularly among African countries. This indicates the model could be improved with additional predictors.
+
+
